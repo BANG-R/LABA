@@ -1,6 +1,9 @@
 import { createHmac } from "node:crypto";
 import { writeDatabase } from "./database.ts";
-import { getPlatformConfigWithDb } from "./auth-service.ts";
+import {
+  getPlatformConfigWithDb,
+  invalidateSessionsForBusiness,
+} from "./auth-service.ts";
 import { appError } from "./api-error.ts";
 import { safeSecretEqual } from "./auth.ts";
 
@@ -126,6 +129,7 @@ export async function processSaweriaWebhook(params: {
       [businessId, `Auto-upgrade ${String(matchedUser.username)} ke ${targetPlan.toUpperCase()} (Rp${amount})`, now],
     );
 
+    invalidateSessionsForBusiness(businessId);
     return { matched: true, businessId, plan: targetPlan, expiresAt };
   });
 }

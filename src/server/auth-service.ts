@@ -64,9 +64,47 @@ function mapSessionUser(row: Row): SessionUser {
   };
 }
 
+const PLATFORM_CACHE_TTL_MS = 60_000;
+const SESSION_CACHE_TTL_MS = 15_000;
+
+const caches = globalThis as unknown as {
+  labaPlatformCache?: { value: PlatformConfig; expiresAt: number };
+  labaSessionCache?: Map<string, { user: SessionUser; expiresAt: number }>;
+};
+
+function sessionCacheMap() {
+  if (!caches.labaSessionCache) caches.labaSessionCache = new Map();
+  return caches.labaSessionCache;
+}
+
+export function invalidatePlatformCache() {
+  caches.labaPlatformCache = undefined;
+}
+
+export function invalidateSessionByToken(rawToken: string | null) {
+  if (!rawToken) return;
+  sessionCacheMap().delete(hashToken(rawToken));
+}
+
+export function invalidateSessionsForBusiness(businessId: number) {
+  const map = sessionCacheMap();
+  for (const [k, entry] of map) {
+    if (entry.user.businessId === businessId) map.delete(k);
+  }
+}
+
+export function invalidateSessionsForUser(userId: number) {
+  const map = sessionCacheMap();
+  for (const [k, entry] of map) {
+    if (entry.user.id === userId) map.delete(k);
+  }
+}
+
 export async function getPlatformConfigWithDb(db: DatabaseSession): Promise<PlatformConfig> {
+  const cached = caches.labaPlatformCache;
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
   const row = await db.get("SELECT * FROM platform_config WHERE id=1");
-  return {
+  const value: PlatformConfig = {
     saweria_pro_url: String(row?.saweria_pro_url || "https://saweria.co/laba-pos"),
     saweria_business_url: String(row?.saweria_business_url || row?.saweria_pro_url || "https://saweria.co/laba-pos"),
     pro_price: Number(row?.pro_price ?? PLAN_DEFINITIONS.pro.priceMonthly),
@@ -80,16 +118,25 @@ export async function getPlatformConfigWithDb(db: DatabaseSession): Promise<Plat
     support_whatsapp: String(row?.support_whatsapp || ""),
     updated_at: String(row?.updated_at || new Date().toISOString()),
   };
+  caches.labaPlatformCache = { value, expiresAt: Date.now() + PLATFORM_CACHE_TTL_MS };
+  return value;
 }
 
 export async function getPlatformConfig(): Promise<PlatformConfig> {
+  const cached = caches.labaPlatformCache;
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
   return readDatabase((db) => getPlatformConfigWithDb(db));
 }
 
 export async function getSessionUserByToken(rawToken: string | null): Promise<SessionUser | null> {
   if (!rawToken) return null;
   const hash = hashToken(rawToken);
-  return readDatabase(async (db) => {
+  const map = sessionCacheMap();
+  const cached = map.get(hash);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.user;
+  }
+  const user = await readDatabase(async (db) => {
     const row = await db.get(
       `SELECT u.id, u.username, u.display_name, u.role, u.business_id, u.is_active,
               b.name AS business_name, b.type AS business_type, b.plan, b.plan_selected,
@@ -107,6 +154,13 @@ export async function getSessionUserByToken(rawToken: string | null): Promise<Se
     if (row.role !== "super_admin" && !Number(row.biz_active ?? 1)) return null;
     return mapSessionUser(row);
   });
+  if (user) {
+    if (map.size > 500) map.clear();
+    map.set(hash, { user, expiresAt: Date.now() + SESSION_CACHE_TTL_MS });
+  } else {
+    map.delete(hash);
+  }
+  return user;
 }
 
 export async function getSessionUser(request: Request): Promise<SessionUser | null> {
@@ -262,6 +316,7 @@ export async function loginUser(input: {
 
 export async function logoutSession(rawToken: string | null) {
   if (!rawToken) return;
+  invalidateSessionByToken(rawToken);
   const hash = hashToken(rawToken);
   await writeDatabase(async (db) => {
     await db.run("DELETE FROM sessions WHERE token_hash=?", [hash]);

@@ -1,10 +1,20 @@
 import type { Sale, State, PurchaseInvoice, SubscriptionRequest, SupportTicket } from "../types.ts";
-import { readDatabase, writeDatabase, type DatabaseSession } from "./database.ts";
+import {
+  isPostgresConfigured,
+  queryPostgresOne,
+  readDatabase,
+  writeDatabase,
+  type DatabaseSession,
+} from "./database.ts";
 import { calculateSale, integer, text, type Product } from "../domain/sale.ts";
 import { hasFeature, isBusinessType, isPlanId, PLAN_DEFINITIONS, type PlanId } from "../domain/plans.ts";
 import { invoiceFingerprint, validatePurchaseCommit } from "../domain/receipt.ts";
 import { appError } from "./api-error.ts";
-import { getPlatformConfigWithDb } from "./auth-service.ts";
+import {
+  getPlatformConfigWithDb,
+  invalidateSessionsForBusiness,
+  type PlatformConfig,
+} from "./auth-service.ts";
 import { hashPassword, normalizeUsername, type SessionUser } from "./auth.ts";
 
 export const day = () =>
@@ -22,14 +32,142 @@ function resolveEffectivePlan(rawPlan: unknown, expiresAt: unknown): PlanId {
   return plan;
 }
 
+function buildStatePayload(params: {
+  businessId: number;
+  biz: Record<string, unknown>;
+  products: Product[];
+  salesRows: Record<string, unknown>[];
+  saleItems: Record<string, unknown>[];
+  stockMovements: Record<string, unknown>[];
+  expenses: Record<string, unknown>[];
+  purchaseRows: Record<string, unknown>[];
+  purchaseItems: Record<string, unknown>[];
+  outlets: Record<string, unknown>[];
+  staff: Record<string, unknown>[];
+  subscriptionRequests: SubscriptionRequest[];
+  supportTickets: SupportTicket[];
+  platform?: PlatformConfig;
+  viewerRole?: string;
+}): State {
+  const plan = resolveEffectivePlan(params.biz.plan, params.biz.plan_expires_at);
+  const groupedSales = new Map<number, Record<string, unknown>[]>();
+  for (const item of params.saleItems) {
+    const id = Number(item.sale_id);
+    const list = groupedSales.get(id) ?? [];
+    list.push(item);
+    groupedSales.set(id, list);
+  }
+  const groupedPurchases = new Map<number, Record<string, unknown>[]>();
+  for (const item of params.purchaseItems) {
+    const id = Number(item.purchase_id);
+    const list = groupedPurchases.get(id) ?? [];
+    list.push(item);
+    groupedPurchases.set(id, list);
+  }
+
+  return {
+    products: params.products,
+    sales: params.salesRows.map((s) => ({
+      ...s,
+      items: groupedSales.get(Number(s.id)) ?? [],
+    })) as unknown as Sale[],
+    expenses: params.expenses as unknown as State["expenses"],
+    stockMovements: params.stockMovements as unknown as State["stockMovements"],
+    purchases: params.purchaseRows.map((inv) => ({
+      ...inv,
+      items: groupedPurchases.get(Number(inv.id)) ?? [],
+    })) as unknown as PurchaseInvoice[],
+    outlets: params.outlets as unknown as State["outlets"],
+    staff: params.staff as unknown as State["staff"],
+    subscriptionRequests: params.subscriptionRequests,
+    supportTickets: params.supportTickets,
+    settings: {
+      businessId: params.businessId,
+      name: String(params.biz.name),
+      type: String(params.biz.type),
+      plan,
+      rawPlan: String(params.biz.plan),
+      planSelected: Boolean(Number(params.biz.plan_selected)),
+      planExpiresAt: params.biz.plan_expires_at ? String(params.biz.plan_expires_at) : null,
+      ocrQuota: Number(params.biz.ocr_quota ?? 0),
+      ocrUsed: Number(params.biz.ocr_used ?? 0),
+      isActive: Boolean(Number(params.biz.is_active)),
+      notes: params.viewerRole === "super_admin" ? String(params.biz.notes || "") : "",
+    },
+    platform: params.platform,
+    businessDay: day(),
+    mode: isPostgresConfigured() ? "postgres-saas" : "local-sqlite-saas",
+  };
+}
+
 export async function getStateForBusiness(
   businessId: number,
   options?: { viewerRole?: string; includePlatform?: boolean },
 ): Promise<State> {
+  // Single round-trip PostgreSQL snapshot query avoids 13+ sequential WAN round-trips.
+  if (isPostgresConfigured()) {
+    const includePlatform = options?.includePlatform !== false;
+    const row = await queryPostgresOne(
+      `SELECT json_build_object(
+        'biz', (SELECT row_to_json(b) FROM laba.businesses b WHERE b.id = $1),
+        'products', COALESCE((SELECT json_agg(t) FROM (SELECT * FROM laba.products WHERE business_id = $1 ORDER BY id) t), '[]'::json),
+        'sales', COALESCE((SELECT json_agg(t) FROM (SELECT * FROM laba.sales WHERE business_id = $1 ORDER BY id DESC) t), '[]'::json),
+        'saleItems', COALESCE((SELECT json_agg(t) FROM (SELECT si.* FROM laba.sale_items si JOIN laba.sales s ON s.id = si.sale_id WHERE s.business_id = $1 ORDER BY si.sale_id, si.product_id) t), '[]'::json),
+        'stockMovements', COALESCE((SELECT json_agg(t) FROM (SELECT sm.*, p.name AS product_name FROM laba.stock_movements sm LEFT JOIN laba.products p ON p.id = sm.product_id WHERE sm.business_id = $1 ORDER BY sm.id DESC LIMIT 100) t), '[]'::json),
+        'expenses', COALESCE((SELECT json_agg(t) FROM (SELECT * FROM laba.expenses WHERE business_id = $1 ORDER BY id DESC) t), '[]'::json),
+        'purchases', COALESCE((SELECT json_agg(t) FROM (SELECT * FROM laba.purchase_invoices WHERE business_id = $1 ORDER BY id DESC LIMIT 50) t), '[]'::json),
+        'purchaseItems', COALESCE((SELECT json_agg(t) FROM (SELECT pi.* FROM laba.purchase_items pi JOIN laba.purchase_invoices inv ON inv.id = pi.purchase_id WHERE inv.business_id = $1 ORDER BY pi.purchase_id, pi.id) t), '[]'::json),
+        'outlets', COALESCE((SELECT json_agg(t) FROM (SELECT id, business_id, name, address, is_default, created_at FROM laba.outlets WHERE business_id = $1 ORDER BY id) t), '[]'::json),
+        'staff', COALESCE((SELECT json_agg(t) FROM (SELECT id, username, display_name, role, is_active, created_at, last_login_at FROM laba.users WHERE business_id = $1 ORDER BY id) t), '[]'::json),
+        'subscriptionRequests', COALESCE((SELECT json_agg(t) FROM (SELECT sr.*, u.username, u.display_name FROM laba.subscription_requests sr LEFT JOIN laba.users u ON u.id = sr.user_id WHERE sr.business_id = $1 ORDER BY sr.id DESC) t), '[]'::json),
+        'supportTickets', COALESCE((SELECT json_agg(t) FROM (SELECT st.*, u.username, u.display_name FROM laba.support_tickets st LEFT JOIN laba.users u ON u.id = st.user_id WHERE st.business_id = $1 ORDER BY st.id DESC) t), '[]'::json),
+        'platform', CASE WHEN $2::int = 1 THEN (SELECT row_to_json(pc) FROM laba.platform_config pc WHERE pc.id = 1) ELSE NULL END
+      ) AS payload`,
+      [businessId, includePlatform ? 1 : 0],
+    );
+    const payload = (row?.payload || {}) as Record<string, unknown>;
+    const biz = payload.biz as Record<string, unknown> | null;
+    if (!biz) throw appError("NOT_FOUND", "Ruang usaha tidak ditemukan");
+    const rawPlat = payload.platform as Record<string, unknown> | null;
+    const platform: PlatformConfig | undefined = includePlatform
+      ? {
+          saweria_pro_url: String(rawPlat?.saweria_pro_url || "https://saweria.co/laba-pos"),
+          saweria_business_url: String(rawPlat?.saweria_business_url || rawPlat?.saweria_pro_url || "https://saweria.co/laba-pos"),
+          pro_price: Number(rawPlat?.pro_price ?? PLAN_DEFINITIONS.pro.priceMonthly),
+          business_price: Number(rawPlat?.business_price ?? PLAN_DEFINITIONS.business.priceMonthly),
+          pro_ocr_quota: Number(rawPlat?.pro_ocr_quota ?? PLAN_DEFINITIONS.pro.ocrQuotaMonthly),
+          business_ocr_quota: Number(rawPlat?.business_ocr_quota ?? PLAN_DEFINITIONS.business.ocrQuotaMonthly),
+          payment_instructions: String(
+            rawPlat?.payment_instructions ||
+              "Buka tautan Saweria, bayar sesuai nominal paket, lalu tulis username/email akun LABA pada pesan dukungan.",
+          ),
+          support_whatsapp: String(rawPlat?.support_whatsapp || ""),
+          updated_at: String(rawPlat?.updated_at || new Date().toISOString()),
+        }
+      : undefined;
+
+    return buildStatePayload({
+      businessId,
+      biz,
+      products: (payload.products || []) as Product[],
+      salesRows: (payload.sales || []) as Record<string, unknown>[],
+      saleItems: (payload.saleItems || []) as Record<string, unknown>[],
+      stockMovements: (payload.stockMovements || []) as Record<string, unknown>[],
+      expenses: (payload.expenses || []) as Record<string, unknown>[],
+      purchaseRows: (payload.purchases || []) as Record<string, unknown>[],
+      purchaseItems: (payload.purchaseItems || []) as Record<string, unknown>[],
+      outlets: (payload.outlets || []) as Record<string, unknown>[],
+      staff: (payload.staff || []) as Record<string, unknown>[],
+      subscriptionRequests: (payload.subscriptionRequests || []) as SubscriptionRequest[],
+      supportTickets: (payload.supportTickets || []) as SupportTicket[],
+      platform,
+      viewerRole: options?.viewerRole,
+    });
+  }
+
   return readDatabase(async (db) => {
     const biz = await db.get("SELECT * FROM businesses WHERE id=?", [businessId]);
     if (!biz) throw appError("NOT_FOUND", "Ruang usaha tidak ditemukan");
-    const plan = resolveEffectivePlan(biz.plan, biz.plan_expires_at);
 
     const products = (await db.all(
       "SELECT * FROM products WHERE business_id=? ORDER BY id",
@@ -145,7 +283,7 @@ export async function getStateForBusiness(
         businessId,
         name: String(biz.name),
         type: String(biz.type),
-        plan,
+        plan: resolveEffectivePlan(biz.plan, biz.plan_expires_at),
         rawPlan: String(biz.plan),
         planSelected: Boolean(Number(biz.plan_selected)),
         planExpiresAt: biz.plan_expires_at ? String(biz.plan_expires_at) : null,
@@ -545,6 +683,7 @@ export async function commandForBusiness(
         if (!isBusinessType(type)) throw Error("Jenis usaha tidak valid");
         const name = text(input.name, "Nama usaha", 80);
         await db.run("UPDATE businesses SET name=?, type=? WHERE id=?", [name, type, businessId]);
+        invalidateSessionsForBusiness(businessId);
         return { ok: true };
       }
 
@@ -553,6 +692,7 @@ export async function commandForBusiness(
         if (!isPlanId(plan)) throw Error("Paket tidak valid");
         // Selecting Basic activates Basic immediately. Pro/Business mark selection done while keeping Basic active until Saweria verified.
         await db.run("UPDATE businesses SET plan_selected=1 WHERE id=?", [businessId]);
+        invalidateSessionsForBusiness(businessId);
         return { ok: true, planSelected: true, requestedPlan: plan };
       }
 
@@ -572,6 +712,7 @@ export async function commandForBusiness(
         const note = String(input.note || "").trim().slice(0, 300);
 
         await db.run("UPDATE businesses SET plan_selected=1 WHERE id=?", [businessId]);
+        invalidateSessionsForBusiness(businessId);
         const inserted = await db.get(
           `INSERT INTO subscription_requests(
             business_id, user_id, requested_plan, amount, saweria_sender, saweria_reference, note, status, created_at
@@ -645,11 +786,12 @@ export async function commandForBusiness(
         const target = await db.get("SELECT id, role, is_active FROM users WHERE id=? AND business_id=?", [targetId, businessId]);
         if (!target || target.role === "owner") throw Error("Akun kasir tidak ditemukan");
         await db.run("UPDATE users SET is_active=? WHERE id=?", [Number(target.is_active) ? 0 : 1, targetId]);
+        invalidateSessionsForBusiness(businessId);
         return { ok: true };
       }
 
       default:
         throw Error("Aksi tidak dikenal");
     }
-  });
+  }, businessId);
 }

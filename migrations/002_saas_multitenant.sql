@@ -224,6 +224,13 @@ INSERT INTO laba.platform_config(id) VALUES(1) ON CONFLICT(id) DO NOTHING;
 
 CREATE INDEX IF NOT EXISTS products_biz_idx ON laba.products(business_id);
 CREATE INDEX IF NOT EXISTS sales_biz_day_idx ON laba.sales(business_id, business_day);
+CREATE INDEX IF NOT EXISTS sales_biz_id_desc_idx ON laba.sales(business_id, id DESC);
+CREATE INDEX IF NOT EXISTS stock_mv_biz_id_desc_idx ON laba.stock_movements(business_id, id DESC);
+CREATE INDEX IF NOT EXISTS expenses_biz_id_desc_idx ON laba.expenses(business_id, id DESC);
+CREATE INDEX IF NOT EXISTS purchases_biz_id_desc_idx ON laba.purchase_invoices(business_id, id DESC);
+CREATE INDEX IF NOT EXISTS outlets_biz_idx ON laba.outlets(business_id, id);
+CREATE INDEX IF NOT EXISTS users_biz_idx ON laba.users(business_id, id);
+CREATE INDEX IF NOT EXISTS sessions_user_id_idx ON laba.sessions(user_id);
 CREATE INDEX IF NOT EXISTS sale_items_mt_sale_id_idx ON laba.sale_items(sale_id);
 CREATE INDEX IF NOT EXISTS purchases_biz_fp_idx ON laba.purchase_invoices(business_id, fingerprint);
 CREATE INDEX IF NOT EXISTS sub_req_status_idx ON laba.subscription_requests(status);

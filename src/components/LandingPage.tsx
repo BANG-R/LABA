@@ -4,114 +4,43 @@ import { useState } from "react";
 import { PLAN_DEFINITIONS } from "../domain/plans";
 import { money, type AuthUser, type PlatformConfigDTO } from "../types";
 import {
-  IconArrowUp,
   IconCheck,
   IconChevronDown,
-  IconPlus,
+  IconChart,
   IconScan,
   IconShield,
   IconStore,
-  IconChart,
   IconX,
 } from "./Icons";
 
 type AuthMode = "login" | "register" | null;
+type ShowcaseTab = "ocr" | "pos" | "admin";
 
-type PreviewReply = {
-  prompt: string;
-  title: string;
-  body: string;
-  bullets: string[];
-  ctaLabel: string;
-  ctaMode: "login" | "register";
-  image?: string;
-};
-
-const QUICK_PROMPTS: { id: string; label: string; prompt: string }[] = [
-  {
-    id: "nota",
-    label: "Scan foto nota supplier",
-    prompt: "Bagaimana cara stok masuk otomatis dari foto nota?",
-  },
-  {
-    id: "kasir",
-    label: "Ruang POS terpisah",
-    prompt: "Apakah setiap pengguna punya ruang POS sendiri?",
-  },
-  {
-    id: "paket",
-    label: "Bandingkan Basic vs Pro",
-    prompt: "Apa bedanya paket Basic gratis dan Pro via Saweria?",
-  },
-  {
-    id: "admin",
-    label: "Bantuan Admin Commander",
-    prompt: "Kalau customer bingung atau salah input stok bagaimana?",
-  },
+const SAMPLE_OCR_ROWS = [
+  { name: "Kopi Arabika Gayo", qty: "5 kg", stock: "+5", cost: "Rp120.000", status: "Baru" },
+  { name: "Susu UHT Full Cream", qty: "12 pcs", stock: "+12", cost: "Rp18.000", status: "Cocok" },
+  { name: "Sirup Gula Aren", qty: "6 btl", stock: "+6", cost: "Rp35.000", status: "Cocok" },
+  { name: "Cup Kertas 12oz", qty: "100 pcs", stock: "+100", cost: "Rp850", status: "Baru" },
+  { name: "Buku Catatan A5", qty: "10 pcs", stock: "+10", cost: "Rp12.000", status: "Cocok" },
 ];
 
-function buildPreviewReply(
-  input: string,
-  proPrice: number,
-  bizPrice: number,
-): PreviewReply {
-  const q = input.toLowerCase();
-  if (q.includes("nota") || q.includes("scan") || q.includes("foto") || q.includes("stok") || q.includes("ocr")) {
-    return {
-      prompt: input,
-      title: "Input stok otomatis dari foto nota (Fitur Pro)",
-      body: "Cukup foto atau unggah nota belanja supplier. Gemini AI di server LABA membaca nama barang, jumlah, satuan, dan harga beli, lalu menampilkan tabel koreksi sebelum masuk ke stok.",
-      bullets: [
-        "Konversi satuan otomatis (mis. 2 lusin × 12 = +24 unit stok)",
-        "Deteksi nota ganda agar pembelian tidak tercatat dua kali",
-        "Pencocokan otomatis ke katalog lama atau buat SKU baru",
-      ],
-      ctaLabel: "Daftar & coba alurnya",
-      ctaMode: "register",
-      image: "/images/sample-receipt.jpg",
-    };
-  }
-  if (q.includes("basic") || q.includes("pro") || q.includes("harga") || q.includes("saweria") || q.includes("paket") || q.includes("bayar")) {
-    return {
-      prompt: input,
-      title: "Paket fleksibel: mulai gratis, upgrade via Saweria",
-      body: "Saat selesai mendaftar, Anda langsung memilih menu Basic (Gratis) atau meningkatkan ke Pro / Business lewat tautan Saweria.",
-      bullets: [
-        "Basic (Gratis): Kasir, katalog, stok manual, struk cetak & refund",
-        `Pro (${money(proPrice)}/bln): Tambahan Scan Nota AI, anti nota ganda, laporan laba kotor & pengeluaran`,
-        `Business (${money(bizPrice)}/bln): Kuota nota lebih besar, hingga 3 outlet & 10 akun pegawai`,
-      ],
-      ctaLabel: "Daftar & pilih paket",
-      ctaMode: "register",
-    };
-  }
-  if (q.includes("admin") || q.includes("bantuan") || q.includes("bingung") || q.includes("salah") || q.includes("refund")) {
-    return {
-      prompt: input,
-      title: "Didampingi Admin Commander",
-      body: "Setiap kendala dari tombol Bantuan langsung masuk ke panel Admin Commander. Pengelola dapat memeriksa POS Anda, mengoreksi stok, melakukan refund bantuan, atau mereset password.",
-      bullets: [
-        "Verifikasi pembayaran Saweria 1-klik langsung mengaktifkan Pro",
-        "Semua bantuan tercatat transparan di Log Audit",
-        "Tersedia tiket pertanyaan langsung di dalam POS",
-      ],
-      ctaLabel: "Masuk ke akun / Admin",
-      ctaMode: "login",
-    };
-  }
-  return {
-    prompt: input,
-    title: "Setiap pengguna punya ruang POS sendiri",
-    body: "Begitu mendaftar dan masuk, Anda langsung diarahkan ke menu POS usaha Anda sendiri yang sepenuhnya terpisah dari pengguna lain — lengkap untuk retail, kuliner, dan jasa.",
-    bullets: [
-      "Katalog, transaksi, stok, nota pembelian & pengeluaran terisolasi per akun",
-      "Kasir cepat mendukung Tunai, Transfer, QRIS manual & cetak struk 80mm",
-      "Bekerja rapi di ponsel maupun laptop",
-    ],
-    ctaLabel: "Buat ruang POS gratis",
-    ctaMode: "register",
-  };
-}
+const WORKFLOW_STEPS = [
+  {
+    num: "01",
+    title: "Buat akun & pilih paket",
+    desc: "Daftar dalam hitungan detik, lalu langsung pilih menu Basic (gratis) atau upgrade Pro / Business melalui tautan Saweria.",
+  },
+  {
+    num: "02",
+    title: "Catat penjualan atau foto nota",
+    desc: "Gunakan Kasir untuk transaksi harian, atau foto nota belanja supplier di menu Pro agar barang, satuan, dan harga beli langsung siap masuk stok.",
+  },
+  {
+    num: "03",
+    title: "Pantau stok & laba kotor terhubung",
+    desc: "Penjualan, pembelian, biaya operasional, dan margin kotor tercatat otomatis di ruang POS Anda sendiri yang terpisah dari akun lain.",
+  },
+];
 
 const FAQS = [
   {
@@ -123,12 +52,12 @@ const FAQS = [
     a: "Tidak. Setiap pendaftaran membuat ruang usaha terpisah. Produk, transaksi, riwayat stok, pengeluaran, dan bukti nota sepenuhnya terisolasi per akun.",
   },
   {
-    q: "Bagaimana cara berlangganan paket Pro dengan Saweria?",
-    a: "Pilih paket Pro atau Business di halaman pilih paket atau menu Langganan. Klik tautan Saweria, bayar sesuai nominal sambil menulis username Anda di kolom pesan, lalu kirim konfirmasi agar Admin Commander mengaktifkan paket Anda.",
+    q: "Bagaimana cara berlangganan paket Pro lewat Saweria?",
+    a: "Pilih paket Pro atau Business di halaman pilih paket atau menu Langganan. Buka tautan Saweria, bayar sesuai nominal sambil menulis username akun LABA pada kolom pesan, lalu kirim konfirmasi (atau aktif otomatis lewat HTTP Webhook Saweria saat sudah online).",
   },
   {
     q: "Apakah foto nota AI langsung mengubah stok tanpa dicek?",
-    a: "Demi keamanan data, hasil baca AI masuk dulu ke tabel koreksi. Anda bisa mengecek nama barang, konversi satuan (dus/lusin/kg), harga beli, dan peringatan nota ganda — baru satu klik untuk menambahkan seluruhnya ke stok.",
+    a: "Demi akurasi data, hasil baca AI selalu masuk dulu ke tabel koreksi. Anda bisa mengecek nama barang, konversi satuan (dus/lusin/kg), harga beli, serta peringatan nota ganda — baru satu klik untuk menambahkan semuanya ke stok.",
   },
 ];
 
@@ -142,8 +71,7 @@ export default function LandingPage({
   onSuccess: (user: AuthUser) => void;
 }) {
   const [authModal, setAuthModal] = useState<AuthMode>(null);
-  const [promptInput, setPromptInput] = useState("");
-  const [reply, setReply] = useState<PreviewReply | null>(null);
+  const [showcase, setShowcase] = useState<ShowcaseTab>("ocr");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -156,13 +84,6 @@ export default function LandingPage({
   function openAuth(mode: "login" | "register") {
     setError(initialDbError || "");
     setAuthModal(mode);
-  }
-
-  function handlePromptSubmit(textValue: string) {
-    const clean = textValue.trim();
-    if (!clean) return;
-    setReply(buildPreviewReply(clean, proPrice, bizPrice));
-    setPromptInput("");
   }
 
   async function submitLogin(e: React.FormEvent<HTMLFormElement>) {
@@ -225,14 +146,15 @@ export default function LandingPage({
 
   return (
     <div className="lp-shell">
-      {/* Minimal sticky top bar (ChatGPT-inspired) */}
       <header className="lp-nav">
         <div className="lp-nav-inner">
           <a href="#top" className="lp-brand">
-            <img src="/logo.svg" alt="LABA" width="98" height="24" />
+            <img src="/logo.svg" alt="LABA" width="96" height="23" />
           </a>
 
           <nav className="lp-nav-links" aria-label="Navigasi utama">
+            <a href="#pratinjau">Pratinjau</a>
+            <a href="#alur">Alur Kerja</a>
             <a href="#fitur">Fitur</a>
             <a href="#harga">Harga</a>
             <a href="#faq">FAQ</a>
@@ -242,7 +164,7 @@ export default function LandingPage({
             <button
               id="btn-open-login"
               type="button"
-              className="lp-btn-light"
+              className="lp-btn-ghost"
               onClick={() => openAuth("login")}
             >
               Masuk
@@ -250,157 +172,293 @@ export default function LandingPage({
             <button
               id="btn-open-register"
               type="button"
-              className="lp-btn-outline"
+              className="lp-btn-light"
               onClick={() => openAuth("register")}
             >
-              Daftar gratis
+              Mulai Gratis
             </button>
           </div>
         </div>
       </header>
 
       <main id="top">
-        {/* Centered calm hero with floating prompt bar */}
+        {/* Clean Flagship Hero */}
         <section className="lp-hero">
           <div className="lp-hero-inner">
             <h1 className="lp-hero-title">
-              Apa yang ingin Anda catat hari ini?
+              Kasir UMKM yang rapi.
+              <br />
+              Stok otomatis dari foto nota.
             </h1>
             <p className="lp-hero-sub">
-              Kasir UMKM sederhana untuk retail, kuliner, dan jasa — dengan ruang POS
-              terpisah per akun serta input stok otomatis dari foto nota AI.
+              Satu ruang POS terpisah untuk setiap akun retail, kuliner, dan jasa. Mulai
+              gratis dengan menu Basic, lalu buka pembacaan foto nota AI dan laporan laba
+              kotor lewat Saweria.
             </p>
 
-            <form
-              className="lp-composer"
-              onSubmit={(e) => {
-                e.preventDefault();
-                handlePromptSubmit(promptInput);
-              }}
-            >
+            <div className="lp-hero-ctas">
               <button
                 type="button"
-                className="lp-composer-plus"
-                title="Unggah foto nota (masuk atau daftar)"
-                aria-label="Mulai scan foto nota"
+                id="btn-hero-register"
+                className="lp-btn-light lp-btn-lg"
                 onClick={() => openAuth("register")}
               >
-                <IconPlus size={18} />
+                Buat Ruang POS Gratis →
               </button>
-              <input
-                id="lp-prompt-input"
-                type="text"
-                placeholder="Tanya soal scan nota, paket Basic/Pro, atau ruang POS…"
-                value={promptInput}
-                onChange={(e) => setPromptInput(e.target.value)}
-              />
               <button
-                type="submit"
-                className="lp-composer-send"
-                disabled={!promptInput.trim()}
-                aria-label="Kirim pertanyaan"
+                type="button"
+                id="btn-hero-login"
+                className="lp-btn-outline lp-btn-lg"
+                onClick={() => openAuth("login")}
               >
-                <IconArrowUp size={17} />
+                Masuk ke POS / Admin
               </button>
-            </form>
-
-            <div className="lp-chips">
-              {QUICK_PROMPTS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="lp-chip"
-                  onClick={() => handlePromptSubmit(item.prompt)}
-                >
-                  {item.label}
-                </button>
-              ))}
             </div>
 
-            {reply && (
-              <div className="lp-reply-card" role="region" aria-label="Pratinjau alur LABA">
-                <div className="lp-reply-user">{reply.prompt}</div>
-                <div className="lp-reply-body">
-                  <div className="lp-reply-head">
-                    <span className="badge badge-pro">Pratinjau alur LABA</span>
-                    <button
-                      type="button"
-                      className="sm ghost"
-                      onClick={() => setReply(null)}
-                      aria-label="Tutup pratinjau"
-                    >
-                      <IconX size={14} />
-                    </button>
+            <div className="lp-trust-row">
+              <span>
+                <IconCheck size={14} /> Gratis selamanya untuk Basic
+              </span>
+              <span>
+                <IconCheck size={14} /> Data terisolasi per akun
+              </span>
+              <span>
+                <IconCheck size={14} /> Siap di ponsel &amp; laptop
+              </span>
+            </div>
+          </div>
+        </section>
+
+        {/* Interactive Product Window Showcase */}
+        <section id="pratinjau" className="lp-section lp-preview-section">
+          <div className="lp-window">
+            <div className="lp-window-bar">
+              <div className="lp-window-dots" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </div>
+              <div className="lp-window-tabs" role="tablist" aria-label="Pratinjau tampilan aplikasi">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={showcase === "ocr"}
+                  className={showcase === "ocr" ? "active" : ""}
+                  onClick={() => setShowcase("ocr")}
+                >
+                  Scan Nota AI
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={showcase === "pos"}
+                  className={showcase === "pos" ? "active" : ""}
+                  onClick={() => setShowcase("pos")}
+                >
+                  Kasir &amp; Laba
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={showcase === "admin"}
+                  className={showcase === "admin" ? "active" : ""}
+                  onClick={() => setShowcase("admin")}
+                >
+                  Admin Commander
+                </button>
+              </div>
+              <span className="lp-window-label mono">Pratinjau UI</span>
+            </div>
+
+            <div className="lp-window-body">
+              {showcase === "ocr" && (
+                <div className="lp-demo-ocr">
+                  <div className="lp-demo-receipt">
+                    <img
+                      src="/images/sample-receipt.jpg"
+                      alt="Contoh nota grosir supplier untuk fitur Scan Nota AI"
+                    />
                   </div>
-                  <h3>{reply.title}</h3>
-                  <p>{reply.body}</p>
-                  <div className={reply.image ? "lp-reply-split" : ""}>
-                    <ul>
-                      {reply.bullets.map((b) => (
-                        <li key={b}>
-                          <IconCheck size={14} />
-                          <span>{b}</span>
-                        </li>
-                      ))}
-                    </ul>
-                    {reply.image && (
-                      <img
-                        src={reply.image}
-                        alt="Contoh nota grosir Indonesia yang dibaca otomatis oleh LABA"
-                        className="lp-reply-thumb"
-                      />
-                    )}
-                  </div>
-                  <div className="row-actions" style={{ marginTop: 14 }}>
-                    <button
-                      type="button"
-                      className="lp-btn-light"
-                      onClick={() => openAuth(reply.ctaMode)}
-                    >
-                      {reply.ctaLabel} →
-                    </button>
-                    <button
-                      type="button"
-                      className="lp-btn-ghost"
-                      onClick={() => openAuth("login")}
-                    >
-                      Sudah punya akun? Masuk
-                    </button>
+                  <div className="lp-demo-panel">
+                    <div className="lp-demo-meta">
+                      <div>
+                        <p className="eyebrow">CONTOH HASIL BACA</p>
+                        <h3>GROSIR MAJU JAYA · No. 04223/TRX</h3>
+                      </div>
+                      <span className="badge badge-pro">✓ Tidak ada nota ganda</span>
+                    </div>
+                    <div className="table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Barang</th>
+                            <th>Qty</th>
+                            <th>Masuk Stok</th>
+                            <th>Harga Beli</th>
+                            <th>Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {SAMPLE_OCR_ROWS.map((row) => (
+                            <tr key={row.name}>
+                              <td><b>{row.name}</b></td>
+                              <td className="tabular muted">{row.qty}</td>
+                              <td><span className="badge badge-pro tabular">{row.stock}</span></td>
+                              <td className="tabular">{row.cost}</td>
+                              <td>
+                                <span className={`badge ${row.status === "Cocok" ? "badge-business" : ""}`}>
+                                  {row.status}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div className="lp-demo-foot">
+                      <span className="muted tabular">Total nota: <b style={{ color: "var(--text)" }}>Rp1.231.000</b></span>
+                      <button type="button" className="lp-btn-light sm" onClick={() => openAuth("register")}>
+                        Coba di ruang POS Anda →
+                      </button>
+                    </div>
                   </div>
                 </div>
+              )}
+
+              {showcase === "pos" && (
+                <div className="lp-demo-pos">
+                  <div className="lp-demo-kpis">
+                    <div className="lp-mini-kpi">
+                      <span>Omzet hari ini</span>
+                      <b>Rp842.000</b>
+                    </div>
+                    <div className="lp-mini-kpi">
+                      <span>Laba kotor</span>
+                      <b style={{ color: "#34d399" }}>Rp368.000</b>
+                    </div>
+                    <div className="lp-mini-kpi">
+                      <span>Margin kotor</span>
+                      <b>43,7%</b>
+                    </div>
+                  </div>
+                  <div className="lp-demo-pos-grid">
+                    <div className="lp-demo-products">
+                      {[
+                        ["Es Kopi Susu Aren", "Rp18.000", "40 cup"],
+                        ["Matcha Latte Dingin", "Rp24.000", "22 cup"],
+                        ["Croissant Butter", "Rp22.000", "14 pcs"],
+                        ["Sirup Gula Aren 1L", "Rp45.000", "4 btl"],
+                      ].map(([n, pr, st]) => (
+                        <div className="lp-demo-tile" key={n}>
+                          <strong>{n}</strong>
+                          <div>
+                            <b className="tabular">{pr}</b>
+                            <small>{st}</small>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="lp-demo-cart">
+                      <div className="lp-demo-meta" style={{ marginBottom: 10 }}>
+                        <strong>Keranjang #0042</strong>
+                        <span className="badge badge-pro">QRIS / Tunai</span>
+                      </div>
+                      <div className="cart-line">
+                        <span>Es Kopi Susu Aren × 2</span>
+                        <b className="tabular">Rp36.000</b>
+                      </div>
+                      <div className="cart-line">
+                        <span>Croissant Butter × 1</span>
+                        <b className="tabular">Rp22.000</b>
+                      </div>
+                      <div className="total-row" style={{ fontSize: 16 }}>
+                        <span>Total</span>
+                        <b className="tabular">Rp58.000</b>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {showcase === "admin" && (
+                <div className="lp-demo-admin">
+                  <div className="lp-demo-kpis">
+                    <div className="lp-mini-kpi">
+                      <span>Usaha aktif</span>
+                      <b>24</b>
+                    </div>
+                    <div className="lp-mini-kpi">
+                      <span>Antrian Saweria</span>
+                      <b style={{ color: "var(--amber)" }}>2 pending</b>
+                    </div>
+                    <div className="lp-mini-kpi">
+                      <span>Nota AI diproses</span>
+                      <b style={{ color: "#34d399" }}>318</b>
+                    </div>
+                  </div>
+                  <div className="lp-demo-panel" style={{ marginTop: 14 }}>
+                    <div className="cart-line">
+                      <div>
+                        <b>Kopi Senja Nusantara</b>{" "}
+                        <span className="badge badge-pro">→ PRO</span>
+                        <small>Pengirim Saweria: Budi S. · Rp79.000 · kopisenja</small>
+                      </div>
+                      <button type="button" className="success sm" onClick={() => openAuth("login")}>
+                        Setujui 30 hr
+                      </button>
+                    </div>
+                    <div className="cart-line" style={{ borderBottom: 0 }}>
+                      <div>
+                        <b>Toko Bintang Jaya</b>{" "}
+                        <span className="badge badge-warn">Tiket Bantuan</span>
+                        <small>Admin dapat masuk mode Bantu POS untuk koreksi stok &amp; refund</small>
+                      </div>
+                      <button type="button" className="lp-btn-outline sm" onClick={() => openAuth("login")}>
+                        Bantu POS
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* 3-Step Workflow + Editorial Photography */}
+        <section id="alur" className="lp-section">
+          <div className="lp-workflow-grid">
+            <div>
+              <p className="eyebrow">ALUR KERJA</p>
+              <h2 className="lp-left-h2">Dari daftar hingga siap jualan dalam tiga langkah.</h2>
+              <div className="lp-steps">
+                {WORKFLOW_STEPS.map((s) => (
+                  <div className="lp-step" key={s.num}>
+                    <span className="lp-step-num mono">{s.num}</span>
+                    <div>
+                      <h3>{s.title}</h3>
+                      <p>{s.desc}</p>
+                    </div>
+                  </div>
+                ))}
               </div>
-            )}
-
-            <p className="lp-hero-hint">
-              Masuk untuk langsung menuju menu POS usaha Anda.{" "}
-              <button
-                type="button"
-                className="lp-inline-link"
-                onClick={() => openAuth("register")}
-              >
-                Buat akun baru gratis
-              </button>
-            </p>
+            </div>
+            <div className="lp-photo-card">
+              <img
+                src="/images/laba-hero.jpg"
+                alt="Meja kasir UMKM modern menggunakan tablet POS LABA dan nota belanja supplier"
+              />
+            </div>
           </div>
         </section>
 
-        {/* Clean visual showcase */}
-        <section className="lp-section lp-showcase-wrap">
-          <div className="lp-showcase-frame">
-            <img
-              src="/images/laba-hero.jpg"
-              alt="Meja kasir UMKM modern dengan tablet POS LABA dan nota belanja supplier"
-            />
-          </div>
-        </section>
-
-        {/* 3 calm editorial pillars */}
+        {/* 3 Core Feature Pillars */}
         <section id="fitur" className="lp-section">
           <div className="lp-section-head">
-            <h2>Dirancang sederhana seperti chat, kuat untuk kasir harian.</h2>
+            <p className="eyebrow">FITUR UTAMA</p>
+            <h2>Dirancang khusus untuk ritme belanja dan kasir UMKM.</h2>
             <p>
-              Tanpa menu membingungkan. Setelah login, hanya fitur penting yang siap
-              dipakai dari ponsel maupun laptop.
+              Fokus pada pencatatan yang cepat, akurat, dan terhubung antara stok, modal,
+              penjualan, serta laba kotor.
             </p>
           </div>
 
@@ -409,10 +467,10 @@ export default function LandingPage({
               <div className="lp-feature-icon">
                 <IconStore size={19} />
               </div>
-              <h3>Ruang POS per pengguna</h3>
+              <h3>Ruang POS terpisah per akun</h3>
               <p>
-                Setiap akun memiliki katalog, transaksi, riwayat stok, dan pengaturan
-                sendiri yang terpisah penuh dari usaha lain.
+                Setiap pendaftaran otomatis mendapat katalog, riwayat transaksi, stok, dan
+                pengaturan sendiri yang sepenuhnya terisolasi dari pengguna lain.
               </p>
             </article>
 
@@ -422,8 +480,8 @@ export default function LandingPage({
               </div>
               <h3>Foto nota masuk stok otomatis</h3>
               <p>
-                Fitur Pro membaca barang, jumlah, satuan, konversi isi, dan harga beli
-                dari foto nota supplier dengan perlindungan nota ganda.
+                Fitur Pro mengekstrak barang, jumlah, satuan, konversi isi, dan harga beli
+                dari foto nota supplier dengan deteksi nota ganda.
               </p>
             </article>
 
@@ -433,20 +491,21 @@ export default function LandingPage({
               </div>
               <h3>Laba kotor &amp; Admin Commander</h3>
               <p>
-                Transaksi, stok, dan biaya terhubung otomatis. Jika ada kendala atau
+                Pantau omzet, biaya operasional, dan margin harian. Jika ada kendala atau
                 salah input, Admin Commander siap membantu memperbaiki langsung.
               </p>
             </article>
           </div>
         </section>
 
-        {/* Clean pricing section */}
+        {/* Live Pricing Grid */}
         <section id="harga" className="lp-section">
           <div className="lp-section-head">
-            <h2>Mulai gratis, tingkatkan kapan saja lewat Saweria.</h2>
+            <p className="eyebrow">HARGA &amp; PAKET</p>
+            <h2>Mulai gratis, tingkatkan lewat Saweria.</h2>
             <p>
-              Pilih menu Basic atau Pro langsung setelah membuat akun. Tidak ada biaya
-              tersembunyi.
+              Setelah mendaftar, Anda langsung memilih menu Basic gratis atau paket Pro /
+              Business sesuai kebutuhan usaha.
             </p>
           </div>
 
@@ -457,7 +516,7 @@ export default function LandingPage({
                 Gratis<span> / selamanya</span>
               </div>
               <p className="lp-price-desc">
-                Menu kasir dasar untuk mulai mencatat penjualan dan stok manual.
+                Menu kasir dasar untuk mencatat penjualan dan stok manual.
               </p>
               <ul>
                 {PLAN_DEFINITIONS.basic.highlights.slice(0, 5).map((item) => (
@@ -486,7 +545,7 @@ export default function LandingPage({
                 <span> / usaha / bulan</span>
               </div>
               <p className="lp-price-desc">
-                Semua menu Basic + {proQuota} foto nota AI, anti nota ganda, dan laporan laba kotor.
+                Semua menu Basic + {proQuota} foto nota AI, anti nota ganda &amp; laporan laba kotor.
               </p>
               <ul>
                 {PLAN_DEFINITIONS.pro.highlights.slice(0, 6).map((item) => (
@@ -512,7 +571,7 @@ export default function LandingPage({
                 <span> / usaha / bulan</span>
               </div>
               <p className="lp-price-desc">
-                Kuota {bizQuota} nota/bulan, hingga 3 outlet, dan 10 akun pegawai kasir.
+                Kuota {bizQuota} nota/bulan, hingga 3 outlet &amp; 10 akun pegawai kasir.
               </p>
               <ul>
                 {PLAN_DEFINITIONS.business.highlights.map((item) => (
@@ -565,6 +624,32 @@ export default function LandingPage({
             })}
           </div>
         </section>
+
+        {/* Bottom CTA */}
+        <section className="lp-section lp-cta-section">
+          <div className="lp-cta-box">
+            <h2>Siap merapikan kasir &amp; stok usaha Anda?</h2>
+            <p>
+              Buat ruang POS gratis sekarang dan rasakan alur kerja yang jauh lebih cepat.
+            </p>
+            <div className="lp-hero-ctas" style={{ marginTop: 22 }}>
+              <button
+                type="button"
+                className="lp-btn-light lp-btn-lg"
+                onClick={() => openAuth("register")}
+              >
+                Daftar Gratis Sekarang →
+              </button>
+              <button
+                type="button"
+                className="lp-btn-outline lp-btn-lg"
+                onClick={() => openAuth("login")}
+              >
+                Masuk
+              </button>
+            </div>
+          </div>
+        </section>
       </main>
 
       <footer className="lp-footer">
@@ -586,7 +671,6 @@ export default function LandingPage({
         </div>
       </footer>
 
-      {/* Clean Login / Register Modal */}
       {authModal && (
         <div
           className="modal"
