@@ -308,9 +308,15 @@ export default function AdminCommander({
                   <b>{data.system.databaseMode}</b>
                 </div>
                 <div className="cart-line">
-                  <span className="muted">Gemini API Key</span>
+                  <span className="muted">Gemini OCR Key</span>
                   <span className={`badge ${data.system.geminiConfigured ? "badge-pro" : "badge-warn"} mono`}>
                     {data.system.geminiKeyHint}
+                  </span>
+                </div>
+                <div className="cart-line">
+                  <span className="muted">Gemini Chatbot Key</span>
+                  <span className={`badge ${data.system.chatConfigured ? "badge-pro" : "badge-warn"} mono`}>
+                    {data.system.chatKeyHint || "Belum dipasang"}
                   </span>
                 </div>
                 <div className="cart-line">

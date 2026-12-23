@@ -12,6 +12,7 @@ import {
   IconStore,
   IconX,
 } from "./Icons";
+import LabaChatbot from "./LabaChatbot";
 
 type AuthMode = "login" | "register" | null;
 type ShowcaseTab = "ocr" | "pos" | "admin";
@@ -835,6 +836,7 @@ export default function LandingPage({
           </div>
         </div>
       )}
+      <LabaChatbot mode="public" />
     </div>
   );
 }

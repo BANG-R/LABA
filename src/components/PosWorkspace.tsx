@@ -14,6 +14,7 @@ import OutletsStaff from "./OutletsStaff";
 import SupportView from "./SupportView";
 import PlanPicker from "./PlanPicker";
 import ProGate from "./ProGate";
+import LabaChatbot from "./LabaChatbot";
 import {
   IconBox,
   IconCashier,
@@ -699,6 +700,7 @@ export default function PosWorkspace({
           </section>
         )}
       </main>
+      <LabaChatbot mode="tenant" businessName={state.settings.name} />
     </div>
   );
 }

@@ -226,6 +226,8 @@ export type AdminDashboardData = {
     geminiConfigured: boolean;
     geminiKeyHint: string;
     geminiModel: string;
+    chatConfigured?: boolean;
+    chatKeyHint?: string;
     webhookConfigured: boolean;
     databaseMode: string;
   };

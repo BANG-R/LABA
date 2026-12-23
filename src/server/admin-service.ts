@@ -14,6 +14,7 @@ import {
 } from "./auth-service.ts";
 import { commandForBusiness, getStateForBusiness } from "./pos-service.ts";
 import { maskedGeminiKeyHint, isGeminiConfigured } from "./ocr-service.ts";
+import { isGeminiChatConfigured, maskedGeminiChatKeyHint } from "./chat-service.ts";
 import { isBusinessType, isPlanId, PLAN_DEFINITIONS } from "../domain/plans.ts";
 import { integer, text } from "../domain/sale.ts";
 
@@ -53,6 +54,8 @@ function shapeAdminResponse(
       geminiConfigured: isGeminiConfigured(),
       geminiKeyHint: maskedGeminiKeyHint(),
       geminiModel: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+      chatConfigured: isGeminiChatConfigured(),
+      chatKeyHint: maskedGeminiChatKeyHint(),
       webhookConfigured: Boolean(
         (process.env.SAWERIA_STREAM_KEY || process.env.SAWERIA_WEBHOOK_SECRET || "").trim(),
       ),
