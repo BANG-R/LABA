@@ -8,6 +8,8 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   try {
     const url = new URL(request.url);
+    const callbackSignature =
+      request.headers.get("saweria-callback-signature") || "";
     const providedSecret =
       request.headers.get("x-saweria-secret") ||
       request.headers.get("x-webhook-secret") ||
@@ -18,6 +20,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Payload tidak valid" }, { status: 400 });
     }
     const outcome = await processSaweriaWebhook({
+      callbackSignature,
       providedSecret,
       payload: body as Record<string, unknown>,
     });

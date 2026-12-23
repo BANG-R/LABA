@@ -675,12 +675,15 @@ export default function AdminCommander({
               </button>
             </form>
             <div className="insight-item" style={{ marginTop: 20 }}>
-              <strong>Endpoint Webhook Otomatis (untuk produksi)</strong>
+              <strong>Endpoint Webhook Otomatis Saweria (untuk produksi HTTPS)</strong>
               <p>
-                Saat di-deploy ke domain publik dengan env{" "}
-                <span className="mono">SAWERIA_WEBHOOK_SECRET</span>, arahkan webhook Saweria ke{" "}
-                <span className="mono">POST /api/saweria/webhook</span> dengan header{" "}
-                <span className="mono">x-saweria-secret</span> agar pembayaran otomatis mengaktifkan paket Pro/Business.
+                Buka Dashboard Saweria → <b>Integrations / Webhook</b> → aktifkan HTTP
+                Webhook ke{" "}
+                <span className="mono">https://domain-anda/api/saweria/webhook</span>.
+                Masukkan Stream Key Saweria Anda ke environment variable{" "}
+                <span className="mono">SAWERIA_STREAM_KEY</span> agar sistem memverifikasi
+                header resmi <span className="mono">Saweria-Callback-Signature</span>{" "}
+                (HMAC-SHA256) dan otomatis mengaktifkan paket Pro/Business.
               </p>
             </div>
           </section>

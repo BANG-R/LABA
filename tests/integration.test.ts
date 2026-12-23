@@ -11,7 +11,7 @@ import {
 } from "../src/server/auth-service.ts";
 import { commandForBusiness, getStateForBusiness } from "../src/server/pos-service.ts";
 import { adminCommand, getAdminDashboard } from "../src/server/admin-service.ts";
-import { processSaweriaWebhook } from "../src/server/saweria.ts";
+import { processSaweriaWebhook, computeSaweriaSignature } from "../src/server/saweria.ts";
 import { resetLocalDatabaseForTests } from "../src/server/sqlite.ts";
 
 test("multi-tenant POS, transaksi atomik, Saweria upgrade, nota AI & Admin Commander", async () => {
@@ -301,7 +301,7 @@ test("multi-tenant POS, transaksi atomik, Saweria upgrade, nota AI & Admin Comma
     assert.equal(afterFix.products.find((p) => p.id === kaosA.id)!.stock, 51);
     assert.equal(afterFix.supportTickets[0].status, "resolved");
 
-    // 8. Saweria Webhook rejects wrong secret & auto-upgrades Kopi Sari on valid secret
+    // 8. Saweria Webhook rejects wrong secret & verifies official HMAC Saweria-Callback-Signature
     await assert.rejects(
       processSaweriaWebhook({
         providedSecret: "wrong",
@@ -309,14 +309,25 @@ test("multi-tenant POS, transaksi atomik, Saweria upgrade, nota AI & Admin Comma
       }),
       /tidak valid/,
     );
+    const saweriaPayload = {
+      version: "2022.01",
+      id: "saweria-evt-001",
+      amount_raw: 199000,
+      donator_name: "Sari",
+      donator_email: "sari@example.com",
+      message: "bayar business untuk kopisari",
+    };
+    const validSig = computeSaweriaSignature("test-saweria-secret-123", saweriaPayload);
+    await assert.rejects(
+      processSaweriaWebhook({
+        callbackSignature: validSig,
+        payload: { ...saweriaPayload, amount_raw: 999000 },
+      }),
+      /Saweria-Callback-Signature/,
+    );
     const webhookRes = await processSaweriaWebhook({
-      providedSecret: "test-saweria-secret-123",
-      payload: {
-        id: "saweria-evt-001",
-        amount_raw: 199000,
-        donator_name: "Sari",
-        message: "bayar business untuk kopisari",
-      },
+      callbackSignature: validSig,
+      payload: saweriaPayload,
     });
     assert.equal(webhookRes.matched, true);
     assert.equal((await getStateForBusiness(bizB)).settings.plan, "business");

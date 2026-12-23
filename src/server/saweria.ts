@@ -1,18 +1,59 @@
+import { createHmac } from "node:crypto";
 import { writeDatabase } from "./database.ts";
 import { getPlatformConfigWithDb } from "./auth-service.ts";
 import { appError } from "./api-error.ts";
 import { safeSecretEqual } from "./auth.ts";
 
+export function computeSaweriaSignature(
+  streamKey: string,
+  payload: Record<string, unknown>,
+): string {
+  // Order-sensitive per https://saweria.co/docs/webhook:
+  // [version, id, amount_raw, donator_name, donator_email]
+  const fields = [
+    payload.version ?? "",
+    payload.id ?? "",
+    payload.amount_raw ?? "",
+    payload.donator_name ?? "",
+    payload.donator_email ?? "",
+  ].map((v) => String(v));
+  return createHmac("sha256", streamKey).update(fields.join("")).digest("hex");
+}
+
 export async function processSaweriaWebhook(params: {
-  providedSecret: string;
+  providedSecret?: string;
+  callbackSignature?: string;
   payload: Record<string, unknown>;
 }) {
-  const configured = (process.env.SAWERIA_WEBHOOK_SECRET || "").trim();
+  const configured = (
+    process.env.SAWERIA_STREAM_KEY ||
+    process.env.SAWERIA_WEBHOOK_SECRET ||
+    ""
+  ).trim();
   if (!configured) {
-    throw appError("CONFIG_MISSING", "SAWERIA_WEBHOOK_SECRET belum dikonfigurasi");
+    throw appError(
+      "CONFIG_MISSING",
+      "SAWERIA_STREAM_KEY / SAWERIA_WEBHOOK_SECRET belum dikonfigurasi",
+    );
   }
-  if (!safeSecretEqual(params.providedSecret, configured)) {
-    throw appError("FORBIDDEN", "Tanda tangan webhook Saweria tidak valid");
+
+  const sig = (params.callbackSignature || "").trim().toLowerCase();
+  const secretHeader = (params.providedSecret || "").trim();
+
+  if (sig) {
+    const expected = computeSaweriaSignature(configured, params.payload).toLowerCase();
+    if (!safeSecretEqual(sig, expected)) {
+      throw appError("FORBIDDEN", "Tanda tangan Saweria-Callback-Signature tidak valid");
+    }
+  } else if (secretHeader) {
+    if (!safeSecretEqual(secretHeader, configured)) {
+      throw appError("FORBIDDEN", "Secret webhook Saweria tidak valid");
+    }
+  } else {
+    throw appError(
+      "FORBIDDEN",
+      "Header Saweria-Callback-Signature atau secret webhook tidak ditemukan",
+    );
   }
 
   const amount = Math.round(Number(params.payload.amount_raw ?? params.payload.amount ?? 0));
