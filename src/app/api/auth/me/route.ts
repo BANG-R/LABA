@@ -17,8 +17,11 @@ export async function GET(request: Request) {
     );
   } catch (error) {
     const result = apiError(error, true);
+    if (result.status >= 500) {
+      console.error("LABA auth/me: gagal", { code: result.code });
+    }
     return NextResponse.json(
-      { error: result.error },
+      { error: result.error, code: result.code || undefined },
       { status: result.status, headers: { "Cache-Control": "no-store" } },
     );
   }

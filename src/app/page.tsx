@@ -17,7 +17,10 @@ export default function HomePage() {
     try {
       const r = await fetch("/api/auth/me", { cache: "no-store" });
       const data = await r.json();
-      if (!r.ok) throw Error(data.error || "Gagal memeriksa sesi");
+      if (!r.ok) {
+        const suffix = data.code ? ` (Kode: ${data.code})` : "";
+        throw Error((data.error || "Gagal memeriksa sesi") + suffix);
+      }
       setUser(data.user || null);
       setPlatform(data.platform || null);
       setError("");

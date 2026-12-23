@@ -1,6 +1,35 @@
 CREATE SCHEMA IF NOT EXISTS laba;
 REVOKE ALL ON SCHEMA laba FROM PUBLIC, anon, authenticated;
 
+-- Jika skema lama dari 001_initial.sql ada tanpa kolom business_id, arsipkan agar tabel multi-tenant baru terbentuk bersih tanpa menghapus data lama.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.tables
+    WHERE table_schema = 'laba' AND table_name = 'products'
+  ) AND NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'laba' AND table_name = 'products' AND column_name = 'business_id'
+  ) THEN
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'laba' AND table_name = 'sale_items') THEN
+      ALTER TABLE laba.sale_items RENAME TO sale_items_legacy_v1;
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'laba' AND table_name = 'stock_movements') THEN
+      ALTER TABLE laba.stock_movements RENAME TO stock_movements_legacy_v1;
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'laba' AND table_name = 'sales') THEN
+      ALTER TABLE laba.sales RENAME TO sales_legacy_v1;
+    END IF;
+    ALTER TABLE laba.products RENAME TO products_legacy_v1;
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'laba' AND table_name = 'expenses') THEN
+      ALTER TABLE laba.expenses RENAME TO expenses_legacy_v1;
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'laba' AND table_name = 'settings') THEN
+      ALTER TABLE laba.settings RENAME TO settings_legacy_v1;
+    END IF;
+  END IF;
+END $$;
+
 CREATE TABLE IF NOT EXISTS laba.platform_config (
   id integer PRIMARY KEY CHECK(id=1),
   saweria_pro_url text NOT NULL DEFAULT 'https://saweria.co/laba-pos',
@@ -195,7 +224,7 @@ INSERT INTO laba.platform_config(id) VALUES(1) ON CONFLICT(id) DO NOTHING;
 
 CREATE INDEX IF NOT EXISTS products_biz_idx ON laba.products(business_id);
 CREATE INDEX IF NOT EXISTS sales_biz_day_idx ON laba.sales(business_id, business_day);
-CREATE INDEX IF NOT EXISTS sale_items_sale_id_idx ON laba.sale_items(sale_id);
+CREATE INDEX IF NOT EXISTS sale_items_mt_sale_id_idx ON laba.sale_items(sale_id);
 CREATE INDEX IF NOT EXISTS purchases_biz_fp_idx ON laba.purchase_invoices(business_id, fingerprint);
 CREATE INDEX IF NOT EXISTS sub_req_status_idx ON laba.subscription_requests(status);
 CREATE INDEX IF NOT EXISTS tickets_biz_idx ON laba.support_tickets(business_id);

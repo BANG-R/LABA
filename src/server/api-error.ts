@@ -19,6 +19,13 @@ export function apiError(error: unknown, reading = false) {
   if (code === "CONFIG_MISSING") {
     return { status: 503, error: message || "Konfigurasi server belum lengkap", code };
   }
+  if (code === "42P01" || code === "42703") {
+    return {
+      status: 503,
+      error: "Skema database belum diperbarui ke versi multi-tenant. Jalankan npm run db:migrate pada PostgreSQL/Supabase Anda.",
+      code,
+    };
+  }
   if (
     code === "23505" ||
     (code.startsWith("ERR_SQLITE") && message.includes("UNIQUE"))

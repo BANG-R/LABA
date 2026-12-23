@@ -28,11 +28,13 @@ PRAGMA busy_timeout=5000;`);
   const isLegacy = tableExists(db, "products") && !tableHasColumn(db, "products", "business_id");
   if (isLegacy) {
     const suffix = "_legacy_" + Date.now();
+    db.exec("PRAGMA foreign_keys=OFF;");
     for (const t of ["sale_items", "stock_movements", "sales", "products", "expenses", "settings"]) {
       if (tableExists(db, t)) {
         db.exec(`ALTER TABLE ${t} RENAME TO ${t}${suffix};`);
       }
     }
+    db.exec("PRAGMA foreign_keys=ON;");
   }
 
   db.exec(`
@@ -267,7 +269,12 @@ CREATE INDEX IF NOT EXISTS purchases_biz_fp_idx ON purchase_invoices(business_id
 }
 
 export function database() {
-  if (globalDb.labaDb) return globalDb.labaDb;
+  if (globalDb.labaDb) {
+    if (!tableExists(globalDb.labaDb, "platform_config")) {
+      initSchemaAndSeed(globalDb.labaDb);
+    }
+    return globalDb.labaDb;
+  }
   const folder = process.env.LABA_DATA_DIR || path.join(process.cwd(), "data");
   mkdirSync(folder, { recursive: true });
   const db = new DatabaseSync(path.join(folder, "laba.sqlite"));
