@@ -1,30 +1,44 @@
-# LABA POS
+# LABA POS — Platform Multi-Usaha UMKM
 
-Aplikasi Next.js + TypeScript untuk mempelajari alur POS retail, kuliner, dan jasa. Versi ini mendukung SQLite lokal dan PostgreSQL Supabase melalui DATABASE_URL. Lihat docs/VERCEL.md untuk konfigurasi cloud.
+Aplikasi POS **Next.js 16 + TypeScript** sesuai *Business Model Canvas (BMC) LABA Versi 3.0* untuk UMKM **retail, kuliner, dan jasa**.
 
-## Mulai
+## Fitur Utama
 
-1. Pasang Node.js 24 LTS.
-2. Buka terminal di folder ini.
-3. Jalankan npm install lalu npm run dev.
-4. Buka http://localhost:3000.
+- **Multi-tenant POS Terisolasi:** Setiap pengguna yang mendaftar otomatis memiliki ruang POS, katalog, transaksi, stok, pengeluaran, dan riwayat pembelian sendiri.
+- **Pilihan Paket Basic & Pro (Saweria):**
+  - Setelah mendaftar, pengguna langsung diarahkan memilih **Basic (Gratis)** atau **Pro (Rp79.000/bulan)** / **Business (Rp199.000/bulan)** via tautan **Saweria**.
+  - Mendukung konfirmasi pembayaran manual ke antrian verifikasi Admin Commander **dan** endpoint webhook otomatis `POST /api/saweria/webhook` (`SAWERIA_WEBHOOK_SECRET`).
+- **Fitur Pro — Scan Foto Nota AI Otomatis:**
+  - Unggah/foto nota supplier (atau klik *Coba dengan Nota Contoh*).
+  - Server membaca nota via **Gemini Vision REST API** (`GEMINI_API_KEY` hanya di server, tidak pernah tampil di browser).
+  - Dilengkapi **tabel koreksi**, **pencocokan produk otomatis**, **aturan konversi satuan** (mis. 1 lusin = 12 pcs), dan **deteksi nota ganda** sebelum menambah stok secara atomik.
+- **Admin Commander (`admin` / `admin123`):**
+  - Kelola semua akun customer, ubah paket/masa aktif/kuota nota AI, reset password pelanggan, setujui/tolak bukti Saweria, balas tiket bantuan, ubah tautan Saweria & harga, lihat Log Audit.
+  - **Mode Bantuan POS:** Admin dapat memeriksa langsung katalog & transaksi customer yang bingung, mengoreksi stok, atau melakukan refund bantuan.
 
-Database dibuat otomatis di data/laba.sqlite. Produk awal adalah contoh; riwayat penjualan mulai kosong. Data bertahan setelah browser ditutup.
+## Mulai Lokal
 
-## Yang sudah bisa dipakai secara lokal
+1. Pasang Node.js 22+ (direkomendasikan 24 LTS).
+2. Buat `.env.local` dari `.env.example` dan isi `GEMINI_API_KEY` (opsional `SAWERIA_PRO_URL`, `ADMIN_PASSWORD`).
+3. Jalankan:
+   ```bash
+   npm install
+   npm run dev
+   ```
+4. Buka `http://localhost:3000`.
+   - Login Admin Commander: username **`admin`**, password **`admin123`** (ubah lewat `ADMIN_PASSWORD` di produksi).
+   - Database lokal tersimpan otomatis di `data/laba.sqlite`.
 
-Kasir dengan diskon, pembayaran manual dan kembalian; katalog produk/layanan; penyesuaian stok; struk dan refund; pengeluaran; laporan serta chart tujuh hari; ekspor CSV; pengaturan usaha.
+## Migrasi PostgreSQL / Supabase
 
-## Urutan membaca kode
+Gunakan skema multi-tenant di `migrations/002_saas_multitenant.sql` melalui:
+```bash
+npm run db:migrate
+```
 
-Baca docs/ALUR-KODE.md lalu src/domain/sale.ts, src/server/database.ts, src/server/pos-service.ts, src/app/api/route.ts, dan komponen UI.
+## Pengujian
 
-## Pemeriksaan
-
-npm test menjalankan aturan perhitungan. npm run build memeriksa kompilasi dan tipe.
-
-## Batas versi
-
-Mode lokal ini khusus pembelajaran satu usaha. Belum ada autentikasi dan isolasi beberapa usaha, integrasi Supabase, AI eksternal, resep bahan, pembayaran otomatis, mode offline atau subscription aktif. Jangan membuka server mode lokal ke internet. Perubahan jenis usaha mengubah profil; katalog tetap dapat menampung produk dan layanan.
-
-Website pemasaran sebelumnya dikelola terpisah. Tidak ada perubahan ke hosting pemasaran dari proyek lokal ini.
+```bash
+npm test
+npm run build
+```
