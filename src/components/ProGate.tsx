@@ -87,7 +87,7 @@ export default function ProGate({
           style={{
             padding: 22,
             borderRadius: "var(--radius-md)",
-            background: "rgba(10, 19, 36, 0.7)",
+            background: "#141414",
             border: "1px solid var(--border)",
           }}
         >

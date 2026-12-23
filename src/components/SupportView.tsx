@@ -80,7 +80,7 @@ export default function SupportView({
                       padding: "8px 10px",
                       borderRadius: "var(--radius-sm)",
                       background: "var(--green-soft)",
-                      border: "1px solid rgba(56,211,159,0.28)",
+                      border: "1px solid rgba(16,163,127,0.35)",
                       fontSize: 12,
                     }}
                   >

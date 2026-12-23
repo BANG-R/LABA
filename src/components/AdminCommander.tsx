@@ -153,7 +153,7 @@ export default function AdminCommander({
           <span className="badge badge-business">ADMIN</span>
         </div>
 
-        <div className="business-card" style={{ borderColor: "rgba(143,176,255,0.3)" }}>
+        <div className="business-card" style={{ borderColor: "var(--border-strong)" }}>
           <strong>Command Center</strong>
           <div className="business-meta">
             <span className="muted" style={{ fontSize: 11 }}>

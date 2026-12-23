@@ -207,7 +207,7 @@ export default function PlanPicker({
               style={{
                 padding: 18,
                 borderRadius: "var(--radius-md)",
-                background: "rgba(10,19,36,0.75)",
+                background: "#141414",
                 border: "1px solid var(--border)",
               }}
             >
@@ -272,7 +272,7 @@ export default function PlanPicker({
               style={{
                 padding: 18,
                 borderRadius: "var(--radius-md)",
-                background: "rgba(10,19,36,0.75)",
+                background: "#141414",
                 border: "1px solid var(--border)",
               }}
             >

@@ -32,20 +32,20 @@ export default function Chart({ sales }: { sales: Sale[] }) {
         <AreaChart data={data} margin={{ left: 0, right: 12, top: 12, bottom: 0 }}>
           <defs>
             <linearGradient id="labaOmzetFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#8fb0ff" stopOpacity={0.35} />
-              <stop offset="100%" stopColor="#8fb0ff" stopOpacity={0} />
+              <stop offset="0%" stopColor="#ececec" stopOpacity={0.22} />
+              <stop offset="100%" stopColor="#ececec" stopOpacity={0} />
             </linearGradient>
             <linearGradient id="labaProfitFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#38d39f" stopOpacity={0.28} />
-              <stop offset="100%" stopColor="#38d39f" stopOpacity={0} />
+              <stop offset="0%" stopColor="#10a37f" stopOpacity={0.3} />
+              <stop offset="100%" stopColor="#10a37f" stopOpacity={0} />
             </linearGradient>
           </defs>
-          <CartesianGrid stroke="#21304b" vertical={false} strokeDasharray="3 4" />
-          <XAxis dataKey="date" stroke="#7f94b8" fontSize={11} tickLine={false} axisLine={false} />
+          <CartesianGrid stroke="#2a2a2a" vertical={false} strokeDasharray="3 4" />
+          <XAxis dataKey="date" stroke="#8f8f8f" fontSize={11} tickLine={false} axisLine={false} />
           <YAxis
             domain={[0, (maximum: number) => Math.max(100000, maximum)]}
             allowDecimals={false}
-            stroke="#7f94b8"
+            stroke="#8f8f8f"
             fontSize={10}
             tickLine={false}
             axisLine={false}
@@ -53,10 +53,11 @@ export default function Chart({ sales }: { sales: Sale[] }) {
           />
           <Tooltip
             contentStyle={{
-              background: "#0f1829",
-              border: "1px solid #344a72",
+              background: "#171717",
+              border: "1px solid #3c3c3c",
               borderRadius: 10,
               fontSize: 12,
+              color: "#ececec",
             }}
             formatter={(v, name) => [
               money(Number(v)),
@@ -66,14 +67,14 @@ export default function Chart({ sales }: { sales: Sale[] }) {
           <Area
             type="monotone"
             dataKey="omzet"
-            stroke="#8fb0ff"
+            stroke="#e0e0e0"
             fill="url(#labaOmzetFill)"
             strokeWidth={2}
           />
           <Area
             type="monotone"
             dataKey="laba"
-            stroke="#38d39f"
+            stroke="#10a37f"
             fill="url(#labaProfitFill)"
             strokeWidth={2}
           />

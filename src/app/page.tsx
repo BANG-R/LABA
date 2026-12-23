@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { AuthUser, PlatformConfigDTO } from "../types";
-import AuthScreen from "../components/AuthScreen";
+import LandingPage from "../components/LandingPage";
 import PlanPicker from "../components/PlanPicker";
 import PosWorkspace from "../components/PosWorkspace";
 import AdminCommander from "../components/AdminCommander";
@@ -11,21 +11,23 @@ export default function HomePage() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [platform, setPlatform] = useState<PlatformConfigDTO | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [dbError, setDbError] = useState("");
 
   async function refreshSession() {
     try {
       const r = await fetch("/api/auth/me", { cache: "no-store" });
-      const data = await r.json();
+      const data = await r.json().catch(() => ({}));
       if (!r.ok) {
         const suffix = data.code ? ` (Kode: ${data.code})` : "";
-        throw Error((data.error || "Gagal memeriksa sesi") + suffix);
+        setDbError((data.error || "Database belum dapat diakses") + suffix);
+        setUser(null);
+        return;
       }
       setUser(data.user || null);
       setPlatform(data.platform || null);
-      setError("");
+      setDbError("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Koneksi terputus");
+      setDbError(e instanceof Error ? e.message : "Koneksi terputus");
     } finally {
       setLoading(false);
     }
@@ -44,23 +46,9 @@ export default function HomePage() {
     return (
       <main className="loading-screen">
         <div className="loading-box">
-          <img src="/logo.svg" alt="LABA" width="124" height="29" />
+          <img src="/logo.svg" alt="LABA" width="116" height="28" />
           <div className="spinner" />
-          <p className="muted">Menyiapkan platform LABA POS…</p>
-        </div>
-      </main>
-    );
-  }
-
-  if (error && !user && !platform) {
-    return (
-      <main className="loading-screen">
-        <div className="loading-box">
-          <img src="/logo.svg" alt="LABA" width="124" height="29" />
-          <p className="muted">{error}</p>
-          <button className="primary" onClick={refreshSession}>
-            Coba lagi
-          </button>
+          <p className="muted">Menyiapkan LABA…</p>
         </div>
       </main>
     );
@@ -68,8 +56,9 @@ export default function HomePage() {
 
   if (!user) {
     return (
-      <AuthScreen
+      <LandingPage
         platform={platform}
+        initialDbError={dbError}
         onSuccess={async () => {
           setLoading(true);
           await refreshSession();
@@ -82,7 +71,7 @@ export default function HomePage() {
     return <AdminCommander user={user} onLogout={handleLogout} />;
   }
 
-  // Newly registered owners are routed straight to Basic vs Pro (Saweria) selection.
+  // Pengguna baru langsung diarahkan memilih paket Basic gratis atau Pro via Saweria.
   if (!user.planSelected && user.role === "owner" && platform) {
     return (
       <PlanPicker
