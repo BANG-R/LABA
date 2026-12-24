@@ -17,8 +17,8 @@ function fallbackPlatform(): KnowledgePlatformInfo {
     business_price: PLAN_DEFINITIONS.business.priceMonthly,
     pro_ocr_quota: PLAN_DEFINITIONS.pro.ocrQuotaMonthly,
     business_ocr_quota: PLAN_DEFINITIONS.business.ocrQuotaMonthly,
-    saweria_pro_url: process.env.SAWERIA_PRO_URL || "https://saweria.co/laba-pos",
-    saweria_business_url: process.env.SAWERIA_BUSINESS_URL || process.env.SAWERIA_PRO_URL || "https://saweria.co/laba-pos",
+    saweria_pro_url: process.env.SAWERIA_PRO_URL || "https://saweria.co/raiQ",
+    saweria_business_url: process.env.SAWERIA_BUSINESS_URL || process.env.SAWERIA_PRO_URL || "https://saweria.co/raiQ",
     payment_instructions:
       "Buka tautan Saweria sesuai paket, masukkan nominal yang tertera, lalu tulis username/email akun LABA pada pesan Saweria agar aktivasi berjalan cepat.",
     support_whatsapp: "",

@@ -131,8 +131,8 @@ export async function getStateForBusiness(
     const rawPlat = payload.platform as Record<string, unknown> | null;
     const platform: PlatformConfig | undefined = includePlatform
       ? {
-          saweria_pro_url: String(rawPlat?.saweria_pro_url || "https://saweria.co/laba-pos"),
-          saweria_business_url: String(rawPlat?.saweria_business_url || rawPlat?.saweria_pro_url || "https://saweria.co/laba-pos"),
+          saweria_pro_url: String(rawPlat?.saweria_pro_url || "https://saweria.co/raiQ"),
+          saweria_business_url: String(rawPlat?.saweria_business_url || rawPlat?.saweria_pro_url || "https://saweria.co/raiQ"),
           pro_price: Number(rawPlat?.pro_price ?? PLAN_DEFINITIONS.pro.priceMonthly),
           business_price: Number(rawPlat?.business_price ?? PLAN_DEFINITIONS.business.priceMonthly),
           pro_ocr_quota: Number(rawPlat?.pro_ocr_quota ?? PLAN_DEFINITIONS.pro.ocrQuotaMonthly),

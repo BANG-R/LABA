@@ -105,8 +105,8 @@ export async function getPlatformConfigWithDb(db: DatabaseSession): Promise<Plat
   if (cached && cached.expiresAt > Date.now()) return cached.value;
   const row = await db.get("SELECT * FROM platform_config WHERE id=1");
   const value: PlatformConfig = {
-    saweria_pro_url: String(row?.saweria_pro_url || "https://saweria.co/laba-pos"),
-    saweria_business_url: String(row?.saweria_business_url || row?.saweria_pro_url || "https://saweria.co/laba-pos"),
+    saweria_pro_url: String(row?.saweria_pro_url || "https://saweria.co/raiQ"),
+    saweria_business_url: String(row?.saweria_business_url || row?.saweria_pro_url || "https://saweria.co/raiQ"),
     pro_price: Number(row?.pro_price ?? PLAN_DEFINITIONS.pro.priceMonthly),
     business_price: Number(row?.business_price ?? PLAN_DEFINITIONS.business.priceMonthly),
     pro_ocr_quota: Number(row?.pro_ocr_quota ?? PLAN_DEFINITIONS.pro.ocrQuotaMonthly),

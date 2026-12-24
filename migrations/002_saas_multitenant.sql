@@ -32,8 +32,8 @@ END $$;
 
 CREATE TABLE IF NOT EXISTS laba.platform_config (
   id integer PRIMARY KEY CHECK(id=1),
-  saweria_pro_url text NOT NULL DEFAULT 'https://saweria.co/laba-pos',
-  saweria_business_url text NOT NULL DEFAULT 'https://saweria.co/laba-pos',
+  saweria_pro_url text NOT NULL DEFAULT 'https://saweria.co/raiQ',
+  saweria_business_url text NOT NULL DEFAULT 'https://saweria.co/raiQ',
   pro_price bigint NOT NULL DEFAULT 79000 CHECK(pro_price>=0),
   business_price bigint NOT NULL DEFAULT 199000 CHECK(business_price>=0),
   pro_ocr_quota integer NOT NULL DEFAULT 150 CHECK(pro_ocr_quota>=0),
@@ -221,6 +221,8 @@ CREATE TABLE IF NOT EXISTS laba.audit_logs (
 );
 
 INSERT INTO laba.platform_config(id) VALUES(1) ON CONFLICT(id) DO NOTHING;
+UPDATE laba.platform_config SET saweria_pro_url='https://saweria.co/raiQ' WHERE saweria_pro_url='https://saweria.co/laba-pos';
+UPDATE laba.platform_config SET saweria_business_url='https://saweria.co/raiQ' WHERE saweria_business_url='https://saweria.co/laba-pos';
 
 CREATE INDEX IF NOT EXISTS products_biz_idx ON laba.products(business_id);
 CREATE INDEX IF NOT EXISTS sales_biz_day_idx ON laba.sales(business_id, business_day);

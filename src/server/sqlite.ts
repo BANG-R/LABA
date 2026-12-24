@@ -40,8 +40,8 @@ PRAGMA busy_timeout=5000;`);
   db.exec(`
 CREATE TABLE IF NOT EXISTS platform_config(
   id INTEGER PRIMARY KEY CHECK(id=1),
-  saweria_pro_url TEXT NOT NULL DEFAULT 'https://saweria.co/laba-pos',
-  saweria_business_url TEXT NOT NULL DEFAULT 'https://saweria.co/laba-pos',
+  saweria_pro_url TEXT NOT NULL DEFAULT 'https://saweria.co/raiQ',
+  saweria_business_url TEXT NOT NULL DEFAULT 'https://saweria.co/raiQ',
   pro_price INTEGER NOT NULL DEFAULT 79000,
   business_price INTEGER NOT NULL DEFAULT 199000,
   pro_ocr_quota INTEGER NOT NULL DEFAULT 150,
@@ -234,7 +234,7 @@ CREATE INDEX IF NOT EXISTS purchases_biz_fp_idx ON purchase_invoices(business_id
 `);
 
   const now = new Date().toISOString();
-  const proUrl = process.env.SAWERIA_PRO_URL || "https://saweria.co/laba-pos";
+  const proUrl = process.env.SAWERIA_PRO_URL || "https://saweria.co/raiQ";
   const bizUrl = process.env.SAWERIA_BUSINESS_URL || proUrl;
   db.prepare(
     `INSERT OR IGNORE INTO platform_config(
@@ -252,6 +252,8 @@ CREATE INDEX IF NOT EXISTS purchases_biz_fp_idx ON purchase_invoices(business_id
     "",
     now,
   );
+  db.exec(`UPDATE platform_config SET saweria_pro_url='https://saweria.co/raiQ' WHERE saweria_pro_url='https://saweria.co/laba-pos';
+UPDATE platform_config SET saweria_business_url='https://saweria.co/raiQ' WHERE saweria_business_url='https://saweria.co/laba-pos';`);
 
   // Always ensure the Admin Commander account exists (username: admin, password: ADMIN_PASSWORD or admin123).
   const adminUser = db.prepare("SELECT id FROM users WHERE username='admin'").get();
