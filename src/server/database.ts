@@ -1,4 +1,4 @@
-import { Pool, types, type PoolClient } from "pg";
+import type { Pool, PoolClient } from "pg";
 
 export type Row = Record<string, unknown>;
 export type Parameter = string | number | bigint | null;
@@ -8,24 +8,20 @@ export interface DatabaseSession {
   run(sql: string, values?: Parameter[]): Promise<void>;
 }
 
-// PostgreSQL bigint values must remain exact when used by the existing rupiah calculations.
-types.setTypeParser(20, (value: string) => {
-  const number = Number(value);
-  if (!Number.isSafeInteger(number))
-    throw new Error("Nilai database melebihi batas aman");
-  return number;
-});
-
 const shared = globalThis as unknown as {
   labaPostgres?: Pool;
   labaLocalQueue?: Promise<unknown>;
 };
 
+export function isPostgresConfigured(): boolean {
+  return Boolean(process.env.DATABASE_URL);
+}
+
 export function configurationError(code: string) {
   return Object.assign(new Error("Konfigurasi database belum siap"), { code });
 }
 
-export function postgresPool() {
+export async function postgresPool(): Promise<Pool> {
   if (shared.labaPostgres) return shared.labaPostgres;
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw configurationError("DB_CONFIG_MISSING");
@@ -42,15 +38,28 @@ export function postgresPool() {
   ) {
     throw configurationError("DB_CONFIG_INVALID");
   }
-  // Keep TLS certificate verification enabled. An optional Supabase root CA can be provided.
-  // Remove URL ssl options so they cannot override this explicit TLS configuration.
-  for (const key of ["sslmode", "sslcert", "sslkey", "sslrootcert"])
+  for (const key of ["sslmode", "sslcert", "sslkey", "sslrootcert"]) {
     url.searchParams.delete(key);
-  shared.labaPostgres = new Pool({
+  }
+
+  // Lazy-load pg only when DATABASE_URL is configured so local SQLite tests need no pg runtime.
+  const pgModule = await import("pg");
+  pgModule.types.setTypeParser(20, (value: string) => {
+    const number = Number(value);
+    if (!Number.isSafeInteger(number)) {
+      throw new Error("Nilai database melebihi batas aman");
+    }
+    return number;
+  });
+
+  shared.labaPostgres = new pgModule.Pool({
     connectionString: url.toString(),
-    max: 2,
+    // Keep warm TLS connections alive so subsequent requests skip TCP/TLS handshake latency.
+    max: 10,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10000,
     connectionTimeoutMillis: 8000,
-    idleTimeoutMillis: 15000,
+    idleTimeoutMillis: 60000,
     allowExitOnIdle: true,
     ssl: {
       rejectUnauthorized: true,
@@ -59,17 +68,33 @@ export function postgresPool() {
         : {}),
     },
   });
-  // Do not log connection strings or driver error messages, which may include credentials.
   shared.labaPostgres.on("error", () =>
     console.error("LABA: koneksi database idle terputus"),
   );
   return shared.labaPostgres;
 }
 
-const tables = "products|sales|sale_items|stock_movements|expenses|settings";
-function postgresSql(query: string) {
+const tables = [
+  "platform_config",
+  "businesses",
+  "outlets",
+  "users",
+  "sessions",
+  "products",
+  "sales",
+  "sale_items",
+  "stock_movements",
+  "expenses",
+  "purchase_invoices",
+  "purchase_items",
+  "subscription_requests",
+  "support_tickets",
+  "audit_logs",
+  "settings",
+].join("|");
+
+export function postgresSql(query: string) {
   let index = 0;
-  // Only the fixed, parameterized service queries pass through this adapter.
   return query
     .replace(/\?/g, () => "$" + ++index)
     .replace(
@@ -77,6 +102,7 @@ function postgresSql(query: string) {
       "$1 laba.$2",
     );
 }
+
 function postgresSession(client: PoolClient): DatabaseSession {
   const all = async (sql: string, values: Parameter[] = []) =>
     (await client.query(postgresSql(sql), values)).rows as Row[];
@@ -87,6 +113,16 @@ function postgresSession(client: PoolClient): DatabaseSession {
       await all(sql, values);
     },
   };
+}
+
+/**
+ * Execute a read-only PostgreSQL query directly on the pool without BEGIN/COMMIT round-trips.
+ * A single SELECT statement in PostgreSQL already runs on one consistent MVCC snapshot.
+ */
+export async function queryPostgresOne(sql: string, values: Parameter[] = []): Promise<Row | undefined> {
+  const pool = await postgresPool();
+  const res = await pool.query(postgresSql(sql), values);
+  return res.rows[0] as Row | undefined;
 }
 
 async function localSession<T>(
@@ -126,20 +162,35 @@ async function localSession<T>(
 async function withDatabase<T>(
   work: (db: DatabaseSession) => Promise<T>,
   write: boolean,
+  lockScope?: number,
 ): Promise<T> {
   if (!process.env.DATABASE_URL) {
-    // Never silently fall back to an ephemeral SQLite file in a serverless deployment.
     if (process.env.VERCEL) throw configurationError("DB_CONFIG_MISSING");
     return localSession(work, write);
   }
-  const client = await postgresPool().connect();
+  const pool = await postgresPool();
+  if (!write) {
+    // Fast path for reads: skip BEGIN/COMMIT round-trips across WAN.
+    const directDb: DatabaseSession = {
+      all: async (sql, values = []) =>
+        (await pool.query(postgresSql(sql), values)).rows as Row[],
+      get: async (sql, values = []) =>
+        ((await pool.query(postgresSql(sql), values)).rows[0] as Row | undefined),
+      run: async (sql, values = []) => {
+        await pool.query(postgresSql(sql), values);
+      },
+    };
+    return work(directDb);
+  }
+  const client = await pool.connect();
   try {
-    await client.query(
-      write ? "BEGIN" : "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY",
-    );
-    // Current application serves one business. Serialize mutations across function instances
-    // to preserve stock, request idempotency, and refund invariants from BEGIN IMMEDIATE.
-    if (write) await client.query("SELECT pg_advisory_xact_lock(1279345217)");
+    await client.query("BEGIN");
+    // Per-business advisory lock prevents Tenant A writes from blocking Tenant B.
+    if (lockScope && Number.isSafeInteger(lockScope)) {
+      await client.query("SELECT pg_advisory_xact_lock(1279345217, $1)", [lockScope & 0x7fffffff]);
+    } else {
+      await client.query("SELECT pg_advisory_xact_lock(1279345217)");
+    }
     const result = await work(postgresSession(client));
     await client.query("COMMIT");
     return result;
@@ -150,10 +201,14 @@ async function withDatabase<T>(
     client.release();
   }
 }
+
 export const readDatabase = <T>(work: (db: DatabaseSession) => Promise<T>) =>
   withDatabase(work, false);
-export const writeDatabase = <T>(work: (db: DatabaseSession) => Promise<T>) =>
-  withDatabase(work, true);
+export const writeDatabase = <T>(
+  work: (db: DatabaseSession) => Promise<T>,
+  lockScope?: number,
+) => withDatabase(work, true, lockScope);
+
 export async function closePostgres() {
   const pool = shared.labaPostgres;
   shared.labaPostgres = undefined;

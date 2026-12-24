@@ -11,7 +11,8 @@ const tables = [
 ] as const;
 const local = new DatabaseSync("data/laba.sqlite", { readOnly: true });
 try {
-  const client = await postgresPool().connect();
+  const pool = await postgresPool();
+  const client = await pool.connect();
   try {
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_xact_lock(1279345217)");
